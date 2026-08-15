@@ -8,6 +8,7 @@ import eventRoutes from "./routes/event.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import bookingRoutes from "./routes/booking.routes.js";
 import adminRoutes from "./routes/admin.routes.js"
+import { globalRateLimiter } from "./middleware/rateLimiter.js";
 dotenv.config();
 
 const app = express();
@@ -16,6 +17,8 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({extended:true}));
 app.use(cookieParser());
+
+app.use(globalRateLimiter);
 
 // Routes
 app.use("/api/v1/auth",authRoutes);
