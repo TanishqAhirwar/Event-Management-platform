@@ -1,34 +1,152 @@
-const User = require("../model/userModel");
-const ApiResponse = require("../response/pattern");
-const JWT = require("../config/tokenManager");
-const Bcrypt = require("../config/passwordHashing");
+import { User } from "../model/userModel.js";
+import ApiResponse from "../response/pattern.js";
+import { Event } from "../model/eventModel.js";
 
-async function adminLogin(req, res) {
-  const { email, password } = req.body;
+export const getAllUsers = async (req, res) => {
   try {
-    let user = await User.findOne({ email, isAdmin: true });
+    const users = await User.find()
+      .select("-password -verificationToken -resetPasswordToken");
+
+    return res.status(200).json(
+      new ApiResponse(
+        true,
+        users,
+        "Users fetched successfully"
+      )
+    );
+  } catch (error) {
+    console.error("Get All Users Error:", error);
+
+    return res.status(500).json(
+      new ApiResponse(
+        false,
+        null,
+        "Internal Server Error"
+      )
+    );
+  }
+};
+
+export const blockUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findById(userId);
 
     if (!user) {
-      return res.json(new ApiResponse(false, null, "User not found"));
+      return res.status(404).json(
+        new ApiResponse(
+          false,
+          null,
+          "User not found"
+        )
+      );
     }
 
-    user = user.toObject();
-
-    let isMatch = await Bcrypt.comparePassword(password, user.password);
-
-    if (!isMatch) {
-      return res.json(new ApiResponse(false, null, "Invalid password"));
+    if (user.role === "admin") {
+      return res.status(403).json(
+        new ApiResponse(
+          false,
+          null,
+          "Admin cannot be blocked"
+        )
+      );
     }
 
-    let token = JWT.genarateToken(user);
+    user.isBlocked = true;
 
-    user.token = token;
+    await user.save();
 
-    return res.json(new ApiResponse(true, user, "User Login successfully"));
+    return res.status(200).json(
+      new ApiResponse(
+        true,
+        null,
+        "User blocked successfully"
+      )
+    );
   } catch (error) {
-    console.error(error);
-    return res.json(new ApiResponse(false, null, error.message));
-  }
-}
+    console.error("Block User Error:", error);
 
-module.exports = { adminLogin };
+    return res.status(500).json(
+      new ApiResponse(
+        false,
+        null,
+        error.message
+      )
+    );
+  }
+};
+
+export const deleteUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json(
+        new ApiResponse(
+          false,
+          null,
+          "User not found"
+        )
+      );
+    }
+
+    if (user.role === "admin") {
+      return res.status(403).json(
+        new ApiResponse(
+          false,
+          null,
+          "Admin cannot be deleted"
+        )
+      );
+    }
+
+    await User.findByIdAndDelete(userId);
+
+    return res.status(200).json(
+      new ApiResponse(
+        true,
+        null,
+        "User deleted successfully"
+      )
+    );
+  } catch (error) {
+    console.error("Delete User Error:", error);
+
+    return res.status(500).json(
+      new ApiResponse(
+        false,
+        null,
+        error.message
+      )
+    );
+  }
+};
+
+export const getAllEvents = async (req, res) => {
+  try {
+    const events = await Event.find()
+      .populate("creator", "fullName email")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json(
+      new ApiResponse(
+        true,
+        events,
+        "Events fetched successfully"
+      )
+    );
+  } catch (error) {
+    console.error("Get All Events Error:", error);
+
+    return res.status(500).json(
+      new ApiResponse(
+        false,
+        null,
+        error.message
+      )
+    );
+  }
+};

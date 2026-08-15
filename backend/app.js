@@ -1,19 +1,35 @@
 import express from "express";
 import dotenv from "dotenv";
 import Connect from "./config/dbConnect.js";
-dotenv.config({});
-
+import cookieParser from "cookie-parser";
+import authRoutes from "./routes/auth.routes.js";
+import connectDB from "./config/dbConnect.js";
+import eventRoutes from "./routes/event.routes.js";
+import userRoutes from "./routes/user.routes.js";
+import bookingRoutes from "./routes/booking.routes.js";
+import adminRoutes from "./routes/admin.routes.js"
+dotenv.config();
 
 const app = express();
 
-const port = process.env.PORT || 8000;
+// Middleware
+app.use(express.json());
+app.use(express.urlencoded({extended:true}));
+app.use(cookieParser());
 
-app.get("/",(req,res)=>{
-     res.send("API Working");
+// Routes
+app.use("/api/v1/auth",authRoutes);
+app.use("/api/v1/users",userRoutes);
+app.use("/api/v1/event",eventRoutes);
+app.use("/api/v1/booking",bookingRoutes);
+app.use("/api/v1/admin",adminRoutes);
+
+connectDB()
+.then(() => {
+  app.listen(process.env.PORT || 8000, () => {
+    console.log(`Server is running at port : ${process.env.PORT}`);
+  })
 })
-
-
-Connect();
-app.listen(port,()=>{
-  console.log("Server is running on PORT: ",port);
+.catch((err) => {
+  console.log("MONGO db connection failed !!! ", err);
 })
