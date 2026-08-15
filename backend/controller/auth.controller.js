@@ -1,9 +1,12 @@
 import { User } from "../model/userModel.js";
 import ApiResponse from "../response/pattern.js";
 import { transporter } from "../config/nodemailer.js";
+import { generateTokenPair } from "../services/token.service.js";
 import Bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import  {RefreshToken} from "../model/refreshToken.model.js";
+import { generateAccessToken, generateRefreshToken, hashRefreshToken } from "../services/token.service.js";
 
 export const userRegister = async (req, res) => {
   const { fullName, email, password } = req.body;
@@ -84,55 +87,90 @@ export const userRegister = async (req, res) => {
 
 export const userLogin = async (req, res) => {
   const { email, password } = req.body;
+
   try {
+    // ------------------------------------------------------------------------
     // Validation
+    // ------------------------------------------------------------------------
+
     if (!email?.trim() || !password?.trim()) {
       return res
         .status(400)
-        .json(new ApiResponse(false, null, "All Fields are required"));
+        .json(
+          new ApiResponse(
+            false,
+            null,
+            "All Fields are required"
+          )
+        );
     }
 
+    // ------------------------------------------------------------------------
     // Find User
+    // ------------------------------------------------------------------------
+
     const user = await User.findOne({
-      email: email.toLowerCase(),
+      email: email.toLowerCase().trim(),
     });
 
     if (!user) {
       return res
         .status(404)
-        .json(new ApiResponse(false, null, "User not found"));
+        .json(
+          new ApiResponse(
+            false,
+            null,
+            "User not found"
+          )
+        );
     }
 
+    // ------------------------------------------------------------------------
     // Compare Password
-    const isMatch = await Bcrypt.compare(password, user.password);
+    // ------------------------------------------------------------------------
+
+    const isMatch = await Bcrypt.compare(
+      password,
+      user.password
+    );
 
     if (!isMatch) {
       return res
         .status(401)
-        .json(new ApiResponse(false, null, "Invalid password"));
-    }
-
-        if (!user.isVerified) {
-
-        return res.status(403).json(
-            new ApiResponse(
-                false,
-                null,
-                "Please verify your email before logging in."
-            )
+        .json(
+          new ApiResponse(
+            false,
+            null,
+            "Invalid password"
+          )
         );
-
     }
 
-    // Generate JWT
-    const tokenData = {
-      userId: user._id,
-    };
-    const token = jwt.sign(tokenData, process.env.TOKEN_SECRET, {
-      expiresIn: "1d",
-    });
+    // ------------------------------------------------------------------------
+    // Email Verification
+    // ------------------------------------------------------------------------
 
-    // Response
+    if (!user.isVerified) {
+      return res.status(403).json(
+        new ApiResponse(
+          false,
+          null,
+          "Please verify your email before logging in."
+        )
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // Generate Access + Refresh Token
+    // ------------------------------------------------------------------------
+
+    const { accessToken, refreshToken } =
+      await generateTokenPair(user._id);
+
+    // ------------------------------------------------------------------------
+    // User Response
+    // ------------------------------------------------------------------------
+
     const userResponse = {
       _id: user._id,
       fullName: user.fullName,
@@ -140,34 +178,93 @@ export const userLogin = async (req, res) => {
       role: user.role,
     };
 
+    // ------------------------------------------------------------------------
+    // Send Response
+    // ------------------------------------------------------------------------
+
     return res
       .status(200)
-      .cookie("token", token, {
-        maxAge: 1 * 24 * 60 * 60 * 1000,
+
+      // Access Token
+      .cookie("token", accessToken, {
+        maxAge: 15 * 60 * 1000,
         httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
         sameSite: "strict",
       })
-      .json(new ApiResponse(true, userResponse, "User Login successfully"));
-  } catch (error) {
-    console.error(error);
 
-    return res.status(500).json(new ApiResponse(false, null, error.message));
+      // Refresh Token
+      .cookie("refreshToken", refreshToken, {
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+      })
+
+      .json(
+        new ApiResponse(
+          true,
+          userResponse,
+          "User Login successfully"
+        )
+      );
+  } catch (error) {
+    console.error("Login Error:", error);
+
+    return res.status(500).json(
+      new ApiResponse(
+        false,
+        null,
+        "Internal Server Error"
+      )
+    );
   }
 };
 
 export const logOut = async (req, res) => {
   try {
+    const refreshToken = req.cookies.refreshToken;
+
+    // Revoke refresh token from database
+    if (refreshToken) {
+      const tokenHash = hashRefreshToken(refreshToken);
+
+      await RefreshToken.deleteOne({
+        tokenHash,
+      });
+    }
+
     return res
       .status(200)
       .clearCookie("token", {
         httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
         sameSite: "strict",
       })
-      .json(new ApiResponse(true, null, "Logged Out Successfully"));
+      .clearCookie("refreshToken", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+      })
+      .json(
+        new ApiResponse(
+          true,
+          null,
+          "Logged Out Successfully"
+        )
+      );
   } catch (error) {
-    console.error(error);
+    console.error("Logout Error:", error);
 
-    return res.status(500).json(new ApiResponse(false, null, error.message));
+    return res
+      .status(500)
+      .json(
+        new ApiResponse(
+          false,
+          null,
+          "Internal Server Error"
+        )
+      );
   }
 };
 
@@ -313,5 +410,121 @@ export const resetPassword = async (req, res) => {
       .json(new ApiResponse(true, null, "Password reset successfully"));
   } catch (error) {
     return res.status(500).json(new ApiResponse(false, null, error.message));
+  }
+};
+
+export const refreshAccessToken = async (req, res) => {
+  try {
+    // ------------------------------------------------------------------------
+    // Get Refresh Token
+    // ------------------------------------------------------------------------
+
+    const refreshToken = req.cookies.refreshToken;
+
+    if (!refreshToken) {
+      return res.status(401).json(
+        new ApiResponse(
+          false,
+          null,
+          "Refresh token is required"
+        )
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // Hash Incoming Refresh Token
+    // ------------------------------------------------------------------------
+
+   const tokenHash = hashRefreshToken(refreshToken);
+
+    // ------------------------------------------------------------------------
+    // Find Valid Refresh Token
+    // ------------------------------------------------------------------------
+
+    const storedToken = await RefreshToken.findOne({
+      tokenHash,
+      expiresAt: {
+        $gt: new Date(),
+      },
+    });
+
+    if (!storedToken) {
+      return res.status(401).json(
+        new ApiResponse(
+          false,
+          null,
+          "Invalid or expired refresh token"
+        )
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // Generate New Token Pair
+    // ------------------------------------------------------------------------
+
+    const newAccessToken = generateAccessToken(
+      storedToken.user
+    );
+
+    const newRefreshToken = generateRefreshToken();
+
+const newTokenHash = hashRefreshToken(
+  newRefreshToken
+);
+
+    const newExpiresAt = new Date(
+      Date.now() + 7 * 24 * 60 * 60 * 1000
+    );
+
+    // ------------------------------------------------------------------------
+    // Rotate Refresh Token
+    // ------------------------------------------------------------------------
+
+    await RefreshToken.findByIdAndUpdate(
+      storedToken._id,
+      {
+        tokenHash: newTokenHash,
+        expiresAt: newExpiresAt,
+      }
+    );
+
+    // ------------------------------------------------------------------------
+    // Set New Cookies
+    // ------------------------------------------------------------------------
+
+    return res
+      .status(200)
+
+      .cookie("token", newAccessToken, {
+        maxAge: 15 * 60 * 1000,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+      })
+
+      .cookie("refreshToken", newRefreshToken, {
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+      })
+
+      .json(
+        new ApiResponse(
+          true,
+          null,
+          "Access token refreshed successfully"
+        )
+      );
+  } catch (error) {
+    console.error("Refresh Token Error:", error);
+
+    return res.status(500).json(
+      new ApiResponse(
+        false,
+        null,
+        "Internal Server Error"
+      )
+    );
   }
 };

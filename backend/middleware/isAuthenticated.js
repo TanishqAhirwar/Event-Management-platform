@@ -8,10 +8,19 @@ export const isAuthenticated = (req, res, next) => {
     if (!token) {
       return res
         .status(401)
-        .json(new ApiResponse(false, null, "User not Authenticated"));
+        .json(
+          new ApiResponse(
+            false,
+            null,
+            "User not Authenticated"
+          )
+        );
     }
 
-    const decoded = jwt.verify(token, process.env.TOKEN_SECRET);
+    const decoded = jwt.verify(
+      token,
+      process.env.ACCESS_TOKEN_SECRET
+    );
 
     req.id = decoded.userId;
 
@@ -19,6 +28,12 @@ export const isAuthenticated = (req, res, next) => {
   } catch (error) {
     return res
       .status(401)
-      .json(new ApiResponse(false,null, "Invalid or Expired Token"));
+      .json(
+        new ApiResponse(
+          false,
+          null,
+          "Invalid or Expired Token"
+        )
+      );
   }
 };
