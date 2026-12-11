@@ -1,10 +1,9 @@
 class ApiResponse {
-    constructor(status, data, message,token) {
-        this.status = status;
-        this.message = message;
-        this.data = data;
-        this.token = token
-    }
+  constructor(success, data = null, message = "") {
+    this.success = success;
+    this.message = message;
+    this.data = data;
+  }
 }
 
-module.exports = ApiResponse;
+export default ApiResponse;
