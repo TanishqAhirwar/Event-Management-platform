@@ -1,39 +1,29 @@
-const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
+import multer from "multer";
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    if (file.fieldname === "profile") {
-      // Folder where you want to store uploaded files
-      const uploadFolder = "uploads/profile-pictures";
-      if (!fs.existsSync(uploadFolder)) {
-        fs.mkdirSync(uploadFolder, { recursive: true });
-      }
-      cb(null, uploadFolder);
-    }
+const storage = multer.memoryStorage();
 
-    if (file.fieldname === "thumbnail") {
-      // Folder where you want to store uploaded files
-      const uploadFolder = "uploads/event";
-      if (!fs.existsSync(uploadFolder)) {
-        fs.mkdirSync(uploadFolder, { recursive: true });
-      }
-      cb(null, uploadFolder);
-    }
-  },
-  filename: (req, file, cb) => {
-    let ext = path.extname(file.originalname);
-    cb(null, Date.now() + "-" + file.fieldname + ext);
+const fileFilter = (req, file, cb) => {
+  const allowedTypes = [
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+  ];
+
+  if (allowedTypes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error("Only JPG, PNG and WEBP images are allowed"));
+  }
+};
+
+const upload = multer({
+  storage,
+  fileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB
+    files: 1,
   },
 });
 
-function profileFiter(req, file, cb) {
-  let ext = path.extname(file.originalname);
-  if (ext !== ".png" && ext !== ".jpg" && ext !== ".jpeg") {
-    return cb(new Error("File Format Not Supported"));
-  }
-  cb(null, true);
-}
-
-module.exports = { storage, profileFiter };
+export default upload;

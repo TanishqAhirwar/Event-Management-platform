@@ -26,6 +26,11 @@ const userSchema = new mongoose.Schema(
       default:
         "https://www.pngall.com/wp-content/uploads/5/Profile-Avatar-PNG-Clipart-Background.png",
     },
+    
+    profilePicPublicId: {
+      type: String,
+      default: null,
+    },
 
     role: {
       type: String,

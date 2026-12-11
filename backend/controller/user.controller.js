@@ -1,26 +1,63 @@
 import {User} from "../model/userModel.js";
 import ApiResponse from "../response/pattern.js";
-import jwt from "jsonwebtoken";
-import Bcrypt from "bcrypt";
+import AppError from "../errors/AppError.js";
+import {
+  uploadToCloudinary,
+  deleteFromCloudinary,
+} from "../services/cloudinary.service.js";
 
 
-// export const uploadProfile = (req, res) =>{
+export const uploadProfile = async (req, res, next) => {
+  let uploadedImage;
 
-//     let url = `${req.protocol}://${req.host}/${req?.file?.path?.replaceAll("\\", "/")}`
-//     try {
-//         let user = await User.findOneAndUpdate({ _id: req.data._id }, { profilePic: url }, { new: true });
+  try {
+    // Check if file exists
+    if (!req.file) {
+      throw new AppError("Please upload a profile image", 400);
+    }
 
-//         if (!user) {
-//             return res.json(new ApiResponse(false, null, "Users not found"));
-//         }
+    // Upload image to Cloudinary
+    uploadedImage = await uploadToCloudinary(req.file.buffer);
 
-//         return res.json(new ApiResponse(true, user, "success"));
+    // Update user profile
+    const user = await User.findByIdAndUpdate(
+      req.id,
+      {
+        profilePic: uploadedImage.url,
+        profilePicPublicId: uploadedImage.publicId,
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    ).select("-password -refreshToken");
 
-//     } catch (error) {
-//         console.error(error);
-//         return res.json(new ApiResponse(false, null, error.message));
-//     }
-// }
+    if (!user) {
+
+      throw new AppError("User not found", 404);
+    }
+
+    return res.status(200).json(
+      new ApiResponse(
+        true,
+        user,
+        "Profile image uploaded successfully"
+      )
+    );
+
+  } catch (error) {
+    // Cleanup newly uploaded image if database update fails
+    if (uploadedImage?.publicId) {
+      try {
+        await deleteFromCloudinary(uploadedImage.publicId);
+      } catch (cleanupError) {
+        console.error("Cloudinary cleanup failed:", cleanupError);
+      }
+    }
+
+    next(error);
+  }
+};
 
 export const updateUserRole = async (req, res) => {
     try {
@@ -51,8 +88,6 @@ export const updateUserRole = async (req, res) => {
         );
 
     } catch (error) {
-        return res.status(500).json(
-            new ApiResponse(false, null, error.message)
-        );
+       next(error);
     }
 };
