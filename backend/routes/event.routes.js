@@ -17,9 +17,25 @@ import {
   getAllPublishedEvents,
 } from "../controller/eventDiscovery.controller.js";
 
+import {
+  getEventByIdSchema,
+  searchEventsSchema,
+  filterEventsSchema,
+  getAllEventsSchema,
+} from "../validation/eventDiscovery.validation.js";
+
+import {
+  createEventSchema,
+  editEventSchema,
+  eventIdSchema,
+  cancelEventSchema,
+} from "../validation/event.validation.js";
+
 import { isAuthenticated } from "../middleware/isAuthenticated.js";
 import { isOrganizer } from "../middleware/organizer.middileware.js";
 import { upload } from "../middleware/multer.middileware.js";
+
+import { validate } from "../middleware/validate.js";
 
 const router = express.Router();
 
@@ -33,6 +49,7 @@ router.post(
   isAuthenticated,
   isOrganizer,
   upload.single("thumbnail"),
+  validate(createEventSchema),
   createEvent
 );
 
@@ -50,6 +67,7 @@ router.put(
   isAuthenticated,
   isOrganizer,
   upload.single("thumbnail"),
+  validate(editEventSchema),
   editEvent
 );
 
@@ -58,6 +76,7 @@ router.delete(
   "/:id",
   isAuthenticated,
   isOrganizer,
+  validate(eventIdSchema),
   deleteEvent
 );
 
@@ -66,6 +85,7 @@ router.patch(
   "/:id/publish",
   isAuthenticated,
   isOrganizer,
+  validate(eventIdSchema),
   publishEvent
 );
 
@@ -74,6 +94,7 @@ router.patch(
   "/:id/cancel",
   isAuthenticated,
   isOrganizer,
+  validate(cancelEventSchema),
   cancelEvent
 );
 
@@ -82,6 +103,7 @@ router.patch(
   "/:id/complete",
   isAuthenticated,
   isOrganizer,
+  validate(eventIdSchema),
   completeEvent
 );
 
@@ -89,16 +111,28 @@ router.patch(
 // Public Discovery Routes
 // ===========================
 
-// Search Events
-router.get("/search", searchEvents);
+router.get(
+  "/search",
+  validate(searchEventsSchema),
+  searchEvents
+);
 
-// Filter Events
-router.get("/filter", filterEvents);
+router.get(
+  "/filter",
+  validate(filterEventsSchema),
+  filterEvents
+);
 
-// Get All Published Events
-router.get("/", getAllPublishedEvents);
+router.get(
+  "/",
+  validate(getAllEventsSchema),
+  getAllPublishedEvents
+);
 
-// Get Event By ID
-router.get("/:id", getEventById);
+router.get(
+  "/:id",
+  validate(getEventByIdSchema),
+  getEventById
+);
 
 export default router;
