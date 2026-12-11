@@ -1,38 +1,67 @@
 import express from "express";
-import dotenv from "dotenv";
-import Connect from "./config/dbConnect.js";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/auth.routes.js";
-import connectDB from "./config/dbConnect.js";
 import eventRoutes from "./routes/event.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import bookingRoutes from "./routes/booking.routes.js";
-import adminRoutes from "./routes/admin.routes.js"
+import adminRoutes from "./routes/admin.routes.js";
+import morgan from "morgan";
+import logger from "./utils/logger.js";
+import helmet from "helmet";
+import cors from "cors";
+import mongoSanitize from "@exortek/express-mongo-sanitize";
 import { globalRateLimiter } from "./middleware/rateLimiter.js";
-dotenv.config();
+import {
+  notFoundHandler,
+  errorHandler,
+} from "./middleware/error.middleware.js";
 
 const app = express();
 
-// Middleware
+// Security
+app.use(helmet());
+
+// CORS
+app.use(
+  cors({
+    origin: process.env.BASE_URL,
+    credentials: true,
+  })
+);
+
+// Body parsers
 app.use(express.json());
-app.use(express.urlencoded({extended:true}));
+app.use(express.urlencoded({ extended: true }));
+
+// Input sanitization
+app.use(mongoSanitize());
+
+// Cookie parser
 app.use(cookieParser());
 
+// HTTP request logging
+app.use(
+  morgan("combined", {
+    stream: {
+      write: (message) => logger.info(message.trim()),
+    },
+  })
+);
+
+// Rate limiter
 app.use(globalRateLimiter);
 
-// Routes
-app.use("/api/v1/auth",authRoutes);
-app.use("/api/v1/users",userRoutes);
-app.use("/api/v1/event",eventRoutes);
-app.use("/api/v1/booking",bookingRoutes);
-app.use("/api/v1/admin",adminRoutes);
+// API routes
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/users", userRoutes);
+app.use("/api/v1/event", eventRoutes);
+app.use("/api/v1/booking", bookingRoutes);
+app.use("/api/v1/admin", adminRoutes);
 
-connectDB()
-.then(() => {
-  app.listen(process.env.PORT || 8000, () => {
-    console.log(`Server is running at port : ${process.env.PORT}`);
-  })
-})
-.catch((err) => {
-  console.log("MONGO db connection failed !!! ", err);
-})
+// 404 handler
+app.use(notFoundHandler);
+
+// Centralized error handler
+app.use(errorHandler);
+
+export default app;

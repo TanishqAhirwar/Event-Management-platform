@@ -13,7 +13,7 @@ const connectDB = async () => {
     await mongoose.connect(process.env.MONGO_URI);
   } catch (error) {
     console.log("DB connection failed:", error);
-    process.exit(1);
+    throw error;
   }
 };
 
